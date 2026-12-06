@@ -1,7 +1,9 @@
 # PUBBLICAZIONE AUTOMATICA (Robi, 6/12/2026: «io voglio assolutamente tu lo faccia in automatico… vai con la 2»).
 # Ogni volta che Claude carica qualcosa su un suo ramo di lavoro (claude/…), questo lavoro lo unisce al ramo principale (main),
 # e Cloudflare lo mette online. Così Robi non deve più scrivere «pubblica» né premere «Merge pull request».
-# Se l'unione non riesce da sola (due modifiche alla stessa riga), il lavoro si ferma in rosso e non pubblica niente: lo sistema Claude.
+# Due sessioni di Claude che lavorano insieme cambiano tutte e due i numeri di versione (?v=…, versione.sh): quel conflitto si
+# risolve da solo (vince il ramo, poi i numeri si rifanno). Ogni altro conflitto ferma il lavoro in rosso senza pubblicare niente:
+# lo sistema Claude.
 name: Pubblica i rami di Claude
 on:
   push:
@@ -23,6 +25,15 @@ jobs:
         run: |
           git config user.name "Claude"
           git config user.email "noreply@anthropic.com"
+          R="origin/${{ github.ref_name }}"
           git fetch origin "${{ github.ref_name }}"
-          git merge --no-edit "origin/${{ github.ref_name }}"
+          if ! git merge --no-edit "$R"; then
+            git merge --abort
+            # il conflitto è solo nei numeri di versione? Si confronta l'unione «vince main» con l'unione «vince il ramo»
+            git merge --no-edit -X ours "$R"; NOI=$(git rev-parse HEAD); git reset -q --hard origin/main
+            git merge --no-edit -X theirs "$R"
+            ALTRO=$(git diff "$NOI" HEAD | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vE '\?v=[0-9a-z]+' || true)
+            if [ -n "$ALTRO" ]; then echo "Conflitto vero, non solo numeri di versione: non pubblico."; echo "$ALTRO" | head -40; exit 1; fi
+            if [ -f versione.sh ]; then sh versione.sh; git add -A; git commit -qm "Numeri di versione dopo l'unione" || true; fi
+          fi
           git push origin HEAD:main
