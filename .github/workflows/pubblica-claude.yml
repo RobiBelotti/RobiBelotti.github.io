@@ -1,0 +1,28 @@
+# PUBBLICAZIONE AUTOMATICA (Robi, 6/12/2026: «io voglio assolutamente tu lo faccia in automatico… vai con la 2»).
+# Ogni volta che Claude carica qualcosa su un suo ramo di lavoro (claude/…), questo lavoro lo unisce al ramo principale (main),
+# e Cloudflare lo mette online. Così Robi non deve più scrivere «pubblica» né premere «Merge pull request».
+# Se l'unione non riesce da sola (due modifiche alla stessa riga), il lavoro si ferma in rosso e non pubblica niente: lo sistema Claude.
+name: Pubblica i rami di Claude
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: write
+concurrency:
+  group: pubblica-main
+  cancel-in-progress: false
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Unisce il ramo a main e pubblica
+        run: |
+          git config user.name "Claude"
+          git config user.email "noreply@anthropic.com"
+          git fetch origin "${{ github.ref_name }}"
+          git merge --no-edit "origin/${{ github.ref_name }}"
+          git push origin HEAD:main
