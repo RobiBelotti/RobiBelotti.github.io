@@ -1,6 +1,9 @@
 # PUBBLICAZIONE AUTOMATICA (Robi, 6/12/2026: «io voglio assolutamente tu lo faccia in automatico… vai con la 2»).
 # Ogni volta che Claude carica qualcosa su un suo ramo di lavoro (claude/…), questo lavoro lo unisce al ramo principale (main),
-# e Cloudflare lo mette online. Così Robi non deve più scrivere «pubblica» né premere «Merge pull request».
+# e GitHub Pages lo mette online (robibelotti.github.io). Così Robi non deve più scrivere «pubblica» né premere «Merge pull request».
+# Queste tre pagine sono la home, la privacy e le condizioni dell'app Google «Reel di Robi» (gli Short di YouTube caricati da
+# Pubblica-Reel): Google le chiede nella schermata di consenso. PRIMA DI UNIRE (9/12/2026) si controlla che ci siano ancora tutte
+# e tre: se ne manca una il ramo non va su main. Il nome del ramo arriva dalla variabile RAMO, mai scritto dentro i comandi.
 # Due sessioni di Claude che lavorano insieme cambiano tutte e due i numeri di versione (?v=…, versione.sh): quel conflitto si
 # risolve da solo (vince il ramo, poi i numeri si rifanno). Ogni altro conflitto ferma il lavoro in rosso senza pubblicare niente:
 # lo sistema Claude.
@@ -16,6 +19,8 @@ concurrency:
 jobs:
   pubblica:
     runs-on: ubuntu-latest
+    env:
+      RAMO: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,8 +30,8 @@ jobs:
         run: |
           git config user.name "Claude"
           git config user.email "noreply@anthropic.com"
-          R="origin/${{ github.ref_name }}"
-          git fetch origin "${{ github.ref_name }}"
+          R="origin/$RAMO"
+          git fetch origin "$RAMO"
           if ! git merge --no-edit "$R"; then
             git merge --abort
             # il conflitto è solo nei numeri di versione? Si confronta l'unione «vince main» con l'unione «vince il ramo»
@@ -36,4 +41,7 @@ jobs:
             if [ -n "$ALTRO" ]; then echo "Conflitto vero, non solo numeri di versione: non pubblico."; echo "$ALTRO" | head -40; exit 1; fi
             if [ -f versione.sh ]; then sh versione.sh; git add -A; git commit -qm "Numeri di versione dopo l'unione" || true; fi
           fi
+          for f in index.html privacy.html termini.html; do
+            if [ ! -s "$f" ] || ! grep -qi '</html>' "$f"; then echo "Manca o è rotta $f (pagina dell'app Google «Reel di Robi»): il ramo non va su main."; exit 1; fi
+          done
           git push origin HEAD:main
